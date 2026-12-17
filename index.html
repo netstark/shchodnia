@@ -191,10 +191,8 @@ dialog svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
 #name:focus { outline: 0; border-color: var(--blue); }
 #name::placeholder { color: var(--soft); font-weight: 400; opacity: 1; }
 #question { margin-bottom: 10px; color: var(--soft); font-size: 16px; }
-/* Два часті варіанти більші, три рідкісні під ними: рівна сітка без сходинок */
-#kinds { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-#kinds button { grid-column: span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 70px; padding: 0 2px; border-radius: 19px; background: var(--row); font-weight: 600; font-size: 15px; transition: background .2s, color .2s; }
-#kinds button:nth-child(-n+2) { grid-column: span 3; font-size: 17px; }
+#kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#kinds button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 70px; padding: 0 2px; border-radius: 19px; background: var(--row); font-weight: 600; font-size: 15px; transition: background .2s, color .2s; }
 #kinds svg { color: var(--blue); transition: color .2s; }
 #kinds button[aria-pressed=true] { background: var(--blue); color: var(--on-blue); }
 #kinds button[aria-pressed=true] svg { color: inherit; }
@@ -388,6 +386,7 @@ dialog svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
     <p id="question">Коли це робити?</p>
     <div id="kinds" role="group" aria-labelledby="question">
       <button type="button" data-repeat="daily"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg>Щодня</button>
+      <button type="button" data-soon><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 18h17M7.500 14.500a4.500 4.500 0 0 1 9 0M12 4v3M5 8l1.500 1.500M19 8l-1.500 1.500"/></svg>Завтра</button>
       <button type="button" data-repeat="weekly"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7v10M9.300 7v10M14.700 7v10M20 7v10"/></svg>Дні тижня</button>
       <button type="button" data-repeat="once"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="m8.500 12 2.500 2.500 4.500-5"/></svg>Один раз</button>
       <button type="button" data-repeat="monthly"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="4"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Щомісяця</button>
@@ -1159,7 +1158,8 @@ function tell(t, changed) {
 }
 
 // Аркуш: нова задача або зміна наявної
-let editing = null, kind = '', draft = '', moveFrom = '';
+// soon — натиснуто «Завтра»: це kind 'once' із завтрашньою датою
+let editing = null, kind = '', soon = false, draft = '', moveFrom = '';
 const kindBtns = [...$('kinds').children];
 const wdBtns = WD.map(d => {
   const b = document.createElement('button');
@@ -1183,15 +1183,17 @@ function mark() {
     daily: 'Чекатиме на вас кожного дня.',
     monthly: $('mday').value > 28 ? 'У коротших місяцях — останнього дня.' : 'Побачите у списку за день до цього.',
     yearly: 'Рік не має значення.',
+    once: soon && `Один раз, ${pretty(inDays(1))}.`,
   }[kind] || '';
   $('hint').hidden = !$('hint').textContent;
   err('');
 }
-function setKind(k) {
+function setKind(k, tomorrow = false) {
   kind = k;
-  for (const b of kindBtns) b.setAttribute('aria-pressed', b.dataset.repeat === k);
+  soon = tomorrow;
+  for (const b of kindBtns) b.setAttribute('aria-pressed', 'soon' in b.dataset ? soon : !soon && b.dataset.repeat === k);
   $('week7').hidden = k !== 'weekly';
-  $('dated').hidden = k !== 'once' && k !== 'yearly';
+  $('dated').hidden = soon || k !== 'once' && k !== 'yearly';
   $('quickDate').hidden = k !== 'once';
   $('monthly').hidden = k !== 'monthly';
   mark();
@@ -1212,7 +1214,7 @@ function monthDate(n) {
     if (d.getDate() === n && keyOf(d) >= dayKey()) return keyOf(d);
   }
 }
-for (const b of kindBtns) b.onclick = () => setKind(b.dataset.repeat);
+for (const b of kindBtns) b.onclick = () => 'soon' in b.dataset ? setKind('once', true) : setKind(b.dataset.repeat);
 
 // { error } або готовий розклад; old — розклад до змін, щоб не сварити за незмінену минулу дату
 function readKind(old = {}) {
@@ -1224,7 +1226,7 @@ function readKind(old = {}) {
     const n = +$('mday').value;
     out.date = old.repeat === 'monthly' && +old.date.slice(8) === n ? old.date : monthDate(n);
   } else if (kind !== 'daily') {
-    out.date = $('day').value;
+    out.date = soon ? inDays(1) : $('day').value;
     if (!out.date) return { error: 'Виберіть дату.' };
     if (kind === 'once' && out.date < dayKey() && !(old.repeat === 'once' && old.date === out.date)) return { error: 'Ця дата вже минула. Виберіть іншу.' };
   }
@@ -1241,7 +1243,8 @@ function openSheet(t) {
   $('day').value = t?.date || day || dayKey();
   wdBtns.forEach((b, i) => b.setAttribute('aria-pressed', !!t?.wdays?.includes(i)));
   $('mday').value = +$('day').value.slice(8);
-  setKind(t ? t.repeat : day ? 'once' : 'daily');
+  const first = t ? t.repeat : day ? 'once' : 'daily';
+  setKind(first, first === 'once' && $('day').value === inDays(1));
   $('remove').hidden = !t;
   // Який саме раз переносимо: вибраний у календарі день або найближчий
   const p = t && place(t);
