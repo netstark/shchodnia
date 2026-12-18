@@ -153,7 +153,10 @@ h2 { font-weight: 700; font-size: 20px; }
 .grip { flex: none; display: grid; place-items: center; width: 42px; height: 56px; color: light-dark(#75839c, #8593ad); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .grip svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
 /* Довге натискання відкриває зміну задачі; сама кнопка лишилася для VoiceOver і клавіатури */
-.tasks li:has(.edit) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Інакше айфон під час утримання виділяє слово у вікні, що з'явилося під пальцем */
+body, dialog { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
+.still dialog, .still dialog * { pointer-events: none; -webkit-user-select: none; user-select: none; }
 .tasks li:has(.edit:not([hidden])):not(:has(.grip:not([hidden]))) label, .tasks li:has(.edit[hidden]) label { padding-right: 17px; }
 .edit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tasks li:has(.edit:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -853,6 +856,14 @@ function press(e, li, id) {
     stop();
     held = true;
     li.addEventListener('touchend', e => e.preventDefault(), { once: true, passive: false });
+    // Поки палець не піднято, вікно на нього не реагує
+    const root = document.documentElement.classList, lift = new AbortController();
+    const free = () => { lift.abort(); clearTimeout(late); setTimeout(() => root.remove('still'), 60); };
+    const late = setTimeout(free, 3000);
+    root.add('still');
+    getSelection().removeAllRanges();
+    for (const type of ['touchend', 'touchcancel']) li.addEventListener(type, free, { signal: lift.signal });
+    addEventListener('pointerup', free, { signal: lift.signal });
     change(id);
   }, 450);
   li.classList.add('hold');
