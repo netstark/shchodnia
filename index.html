@@ -152,7 +152,12 @@ h2 { font-weight: 700; font-size: 20px; }
 /* Перетягування: ручка з трьох рисок */
 .grip { flex: none; display: grid; place-items: center; width: 42px; height: 56px; color: light-dark(#75839c, #8593ad); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .grip svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
-.tasks li:has(.grip:not([hidden])) .more { width: 36px; }
+/* Довге натискання відкриває зміну задачі; сама кнопка лишилася для VoiceOver і клавіатури */
+.tasks li:has(.edit) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tasks li:has(.edit:not([hidden])):not(:has(.grip:not([hidden]))) label, .tasks li:has(.edit[hidden]) label { padding-right: 17px; }
+.edit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tasks li:has(.edit:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.tasks li.hold { transform: scale(.96); transition: transform .35s .1s ease-out; }
 .sorting li { transition: transform .18s; }
 .sorting .drag { z-index: 2; transition: none; background: var(--line); box-shadow: 0 8px 22px rgb(8 14 36 / .4); cursor: grabbing; }
 
@@ -677,7 +682,7 @@ function pretty(key) {
   const [y, m, d] = key.split('-').map(Number);
   const opts = { day: 'numeric', month: 'long' };
   if (y !== new Date().getFullYear()) opts.year = 'numeric';
-  return new Date(y, m - 1, d, 12).toLocaleDateString('uk', opts);
+  return new Date(y, m - 1, d, 12).toLocaleDateString('uk', opts).replace(/\s*р\.$/, '');
 }
 // Дата щорічної задачі в певному році; 29 лютого у звичайний рік стає 28-м
 function inYear(date, y) {
@@ -831,10 +836,37 @@ function celebrate(li, box) {
   }, 700);
 }
 
+function change(id) {
+  const t = tasks.find(t => t.id === id);
+  if (t) openSheet(t);
+}
+// Довге натискання. Клік, яким воно закінчується, не має ні поставити галочку, ні натиснути щось у вікні
+let held = false;
+document.addEventListener('pointerdown', () => { held = false; }, true);
+document.addEventListener('keydown', () => { held = false; }, true);
+document.addEventListener('click', e => { if (held) { e.preventDefault(); e.stopPropagation(); } }, true);
+function press(e, li, id) {
+  if (e.button || !e.isPrimary || dragging) return;
+  const { clientX: x, clientY: y } = e, off = new AbortController(), on = { signal: off.signal };
+  const stop = () => { clearTimeout(timer); off.abort(); li.classList.remove('hold'); };
+  const timer = setTimeout(() => {
+    stop();
+    held = true;
+    li.addEventListener('touchend', e => e.preventDefault(), { once: true, passive: false });
+    change(id);
+  }, 450);
+  li.classList.add('hold');
+  // Палець поїхав — це прокрутка, а не утримання
+  addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); }, on);
+  for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, stop, on);
+  addEventListener('scroll', stop, on);
+  li.addEventListener('contextmenu', e => e.preventDefault(), on);
+}
+
 // dayOf каже, за який день ставиться галочка
 function makeRow(id, dayOf = dayKey) {
   const li = document.createElement('li');
-  li.innerHTML = '<label><input type="checkbox"><span class="text"><span class="name"></span><span class="note"></span></span></label><button type="button" class="more">⋯</button><button type="button" class="grip" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>';
+  li.innerHTML = '<label><input type="checkbox"><span class="text"><span class="name"></span><span class="note"></span></span></label><button type="button" class="edit">Змінити</button><button type="button" class="grip" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>';
   const box = li.querySelector('input');
   box.onchange = () => {
     const day = dayOf(), on = box.checked;
@@ -843,7 +875,9 @@ function makeRow(id, dayOf = dayKey) {
     write(() => col.doc(id).update({ days: { [day]: on } }));
   };
   li.dataset.id = id;
-  li.querySelector('.more').onclick = () => openSheet(tasks.find(t => t.id === id));
+  const edit = li.querySelector('.edit');
+  edit.onclick = () => change(id);
+  li.onpointerdown = e => { if (!edit.hidden && !e.target.closest('.grip')) press(e, li, id); };
   const grip = li.querySelector('.grip');
   grip.onpointerdown = e => grab(e, li, grip);
   // З клавіатури: стрілки вгору й вниз
@@ -863,12 +897,12 @@ function fill(ul, map, items, dayOf) {
     let li = map.get(x.t.id);
     if (!li) map.set(x.t.id, li = makeRow(x.t.id, dayOf));
     if (ul.children[i] !== li) ul.insertBefore(li, ul.children[i] || null);
-    const box = li.querySelector('input'), more = li.querySelector('.more');
+    const box = li.querySelector('input'), edit = li.querySelector('.edit');
     li.className = x.on ? 'done' : '';
     box.checked = x.on;
     box.hidden = box.disabled = !x.box;
-    more.hidden = !x.more;
-    more.setAttribute('aria-label', `Змінити: ${x.t.name}`);
+    edit.hidden = !x.more;
+    edit.setAttribute('aria-label', `Змінити: ${x.t.name}`);
     const grip = li.querySelector('.grip');
     grip.hidden = !x.grip;
     grip.setAttribute('aria-label', `Пересунути: ${x.t.name}`);
@@ -1144,17 +1178,15 @@ function toCalendar(t) {
     () => queue.then(() => toast('Відкрийте файл і натисніть «Додати» в Календарі.', [], 8000)),
     e => {
       if (e?.code === 'declined') return;
-      fault(e?.code === 'rate_limited' ? 'Зачекайте кілька секунд і спробуйте ще раз через ⋯.' : 'Тут не вдається створити файл для Календаря. Спробуйте відкрити сторінку в Safari.');
+      fault(e?.code === 'rate_limited' ? 'Зачекайте кілька секунд і спробуйте ще раз.' : 'Тут не вдається створити файл для Календаря. Спробуйте відкрити сторінку в Safari.');
     });
 }
 
-// Після збереження: куди поділася задача і чи додати її в Календар телефона
-function tell(t, changed) {
+// Після збереження: куди поділася задача
+function tell(t) {
   const p = place(t), weekly = t.repeat === 'weekly';
   const text = p?.due ? '' : weekly ? `Чекайте на неї: ${wdayNames(t)}.` : `Заплановано на ${pretty(p.next)}.`;
-  if (downloads && calDate(t)) toast(`${text || 'Збережено.'} Додати нагадування в Календар айфона?${changed ? ' Стару подію, якщо була, видаліть там вручну.' : ''}`,
-    [['Так, додати', () => toCalendar(t)], ['Ні']], 0);
-  else if (text) toast(text);
+  if (text) toast(text);
 }
 
 // Аркуш: нова задача або зміна наявної
@@ -1293,7 +1325,7 @@ function applyEdit(t, name, s, ask) {
   }
   const after = { ...t, ...patch, days: { ...t.days, ...patch.days }, moved: { ...t.moved, ...patch.moved } };
   hideToast();
-  write(() => col.doc(t.id).update(patch), () => { if (ask && patch.repeat) tell(after, true); });
+  write(() => col.doc(t.id).update(patch), () => { if (ask && patch.repeat) tell(after); });
   return after;
 }
 
