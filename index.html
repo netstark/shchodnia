@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-build="b651ec4adc1f" lang="uk" data-design="3" data-look="dark">
+<html data-build="0dc413325f0f" lang="uk" data-design="3" data-look="dark">
 <head>
 <meta charset="utf-8">
 <title>Щодня</title>
@@ -156,12 +156,12 @@ h2 { font-weight: 700; font-size: 20px; }
 /* Текст виділяється лише в полях, інакше утримання на айфоні виділяє слова */
 body, dialog { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
+/* Поки палець після утримання ще на екрані, вікно на нього не реагує */
+.still dialog, .still dialog * { pointer-events: none; -webkit-user-select: none; user-select: none; }
 .tasks li:has(.edit:not([hidden])):not(:has(.grip:not([hidden]))) label, .tasks li:has(.edit[hidden]) label { padding-right: 17px; }
 .edit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tasks li:has(.edit:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
 .tasks li.hold { transform: scale(.96); transition: transform .35s .1s ease-out; }
-/* Можна відпускати */
-.tasks li[data-armed] { transform: scale(.96); box-shadow: 0 0 0 2.5px var(--blue); }
 .sorting li { transition: transform .18s; }
 .sorting .drag { z-index: 2; transition: none; background: var(--line); box-shadow: 0 8px 22px rgb(8 14 36 / .4); cursor: grabbing; }
 
@@ -865,27 +865,32 @@ let held = false;
 document.addEventListener('pointerdown', () => { held = false; }, true);
 document.addEventListener('keydown', () => { held = false; }, true);
 document.addEventListener('click', e => { if (held) { e.preventDefault(); e.stopPropagation(); } }, true);
-// Вікно відкривається, коли палець піднято: інакше айфон виділяє в ньому слово, що опинилося під пальцем
 function press(e, li, id) {
   if (e.button || !e.isPrimary || dragging) return;
-  const { clientX: x, clientY: y } = e, off = new AbortController(), on = { signal: off.signal }, firm = { ...on, passive: false };
-  let armed = false;
-  const stop = () => { clearTimeout(timer); off.abort(); li.classList.remove('hold'); delete li.dataset.armed; };
-  const end = () => { stop(); if (armed) change(id); };
-  const timer = setTimeout(() => {
-    armed = held = true;
-    li.dataset.armed = '';
-    // Скасовує клік після відпускання; має пережити stop, бо pointerup приходить раніше за touchend
-    li.addEventListener('touchend', e => e.preventDefault(), { once: true, passive: false });
-  }, 450);
+  const { clientX: x, clientY: y } = e, off = new AbortController(), on = { signal: off.signal };
+  const stop = () => { clearTimeout(timer); off.abort(); li.classList.remove('hold'); };
+  const timer = setTimeout(() => { stop(); held = true; freeze(li); change(id); }, 450);
   li.classList.add('hold');
   // Палець поїхав — це прокрутка, а не утримання
-  addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > (armed ? 30 : 10)) stop(); }, on);
-  li.addEventListener('touchmove', e => { if (armed) e.preventDefault(); }, firm);
-  addEventListener('pointerup', end, on);
-  addEventListener('pointercancel', end, on);
-  addEventListener('blur', stop, on);
+  addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); }, on);
+  for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, stop, on);
   addEventListener('scroll', stop, on);
+  li.addEventListener('contextmenu', e => e.preventDefault(), on);
+}
+// Вікно вже відкрите, а палець ще на екрані: не даємо айфону виділяти в ньому слова чи натискати кнопки
+function freeze(li) {
+  const root = document.documentElement.classList, off = new AbortController(), on = { signal: off.signal };
+  const clear = () => { const s = getSelection(); if (s.rangeCount && !s.isCollapsed) s.removeAllRanges(); };
+  const lift = () => { clearTimeout(late); late = setTimeout(free, 300); };
+  const free = () => { clearTimeout(late); off.abort(); clear(); root.remove('still'); };
+  let late = setTimeout(free, 5000);
+  root.add('still');
+  clear();
+  document.addEventListener('selectionchange', clear, on);
+  li.addEventListener('touchmove', e => e.preventDefault(), { ...on, passive: false });
+  li.addEventListener('touchend', e => { e.preventDefault(); lift(); }, { ...on, passive: false });
+  li.addEventListener('touchcancel', lift, on);
+  addEventListener('pointerup', lift, on);
   li.addEventListener('contextmenu', e => e.preventDefault(), on);
 }
 
