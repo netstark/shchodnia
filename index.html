@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="uk" data-design="3" data-look="dark">
+<html data-build="b651ec4adc1f" lang="uk" data-design="3" data-look="dark">
 <head>
 <meta charset="utf-8">
 <title>Щодня</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://api.github.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
 <meta name="theme-color" content="#262e3f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -574,6 +574,21 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 addEventListener('online', () => sync());
 setInterval(() => { if (!document.hidden) sync(); }, 60000);
 
+// Телефон може довго показувати збережену копію сторінки, тому програма сама шукає нову версію
+const build = document.documentElement.dataset.build;
+async function refresh() {
+  try {
+    const page = await (await fetch(location.pathname, { cache: 'no-cache' })).text();
+    const next = /<html[^>]* data-build="(\w+)"/.exec(page)?.[1], tried = load('tried', {});
+    // Не перезавантажуємо по колу й не забираємо відкрите вікно чи рядок з-під пальця
+    if (!next || next === build || tried.build === next && Date.now() - tried.at < 60000) return;
+    if (document.querySelector('dialog[open], .hold, .drag')) return;
+    keep('tried', { build: next, at: Date.now() });
+    location.reload();
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
 // Ключ вводять один раз; він лежить лише в пам'яті цього телефона
 const $ = id => document.getElementById(id);
 let opened;
@@ -648,6 +663,7 @@ const downloads = {
 window.claude = { ready, use: async name => ({ db, downloads, user: { id: async () => 'me' } })[name] || null };
 navigator.storage?.persist?.().catch(() => {});
 
+refresh();
 if (!token) askKey();
 else if (base) { opened(); sync(); }
 else sync().then(opened);
