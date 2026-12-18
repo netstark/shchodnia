@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-build="0dc413325f0f" lang="uk" data-design="3" data-look="dark">
+<html data-build="b7971497af6d" lang="uk" data-design="3" data-look="dark">
 <head>
 <meta charset="utf-8">
 <title>Щодня</title>
@@ -865,11 +865,24 @@ let held = false;
 document.addEventListener('pointerdown', () => { held = false; }, true);
 document.addEventListener('keydown', () => { held = false; }, true);
 document.addEventListener('click', e => { if (held) { e.preventDefault(); e.stopPropagation(); } }, true);
+// Safari не має navigator.vibrate, але дає легкий поштовх, коли перемикається системний перемикач
+function buzz() {
+  if (navigator.vibrate) return void navigator.vibrate(12);
+  const label = document.createElement('label'), box = document.createElement('input');
+  box.type = 'checkbox';
+  box.setAttribute('switch', '');
+  box.style.cssText = '-webkit-appearance: auto; appearance: auto';
+  label.style.display = 'none';
+  label.append(box);
+  document.head.append(label);
+  label.click();
+  label.remove();
+}
 function press(e, li, id) {
   if (e.button || !e.isPrimary || dragging) return;
   const { clientX: x, clientY: y } = e, off = new AbortController(), on = { signal: off.signal };
   const stop = () => { clearTimeout(timer); off.abort(); li.classList.remove('hold'); };
-  const timer = setTimeout(() => { stop(); held = true; freeze(li); change(id); }, 450);
+  const timer = setTimeout(() => { stop(); buzz(); held = true; freeze(li); change(id); }, 450);
   li.classList.add('hold');
   // Палець поїхав — це прокрутка, а не утримання
   addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); }, on);
