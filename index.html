@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-build="eeed77d99821" lang="uk" data-design="3" data-look="dark">
+<html data-build="948a55dd1740" lang="uk" data-design="3" data-look="dark">
 <head>
 <meta charset="utf-8">
 <title>Щодня</title>
@@ -200,9 +200,13 @@ dialog svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
 #name:focus { outline: 0; border-color: var(--blue); }
 #name::placeholder { color: var(--soft); font-weight: 400; opacity: 1; }
 #question { margin-bottom: 10px; color: var(--soft); font-size: 16px; }
-#kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-#kinds button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 70px; padding: 0 2px; border-radius: 19px; background: var(--row); font-weight: 600; font-size: 15px; transition: background .2s, color .2s; }
+#kinds { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+#kinds button { display: flex; flex-direction: column; align-items: center; justify-content: center; grid-column: span 2; gap: 4px; min-height: 62px; padding: 0 2px; border-radius: 19px; background: var(--row); font-weight: 600; font-size: 15px; transition: background .2s, color .2s; }
 #kinds svg { color: var(--blue); transition: color .2s; }
+/* Найчастіші два — більші */
+#kinds button:nth-child(-n+2) { grid-column: span 3; gap: 6px; min-height: 88px; font-size: 19px; }
+#kinds button:nth-child(-n+2) svg { width: 28px; height: 28px; }
+#kinds button:nth-child(n+6) { grid-column: span 3; }
 #kinds button[aria-pressed=true] { background: var(--blue); color: var(--on-blue); }
 #kinds button[aria-pressed=true] svg { color: inherit; }
 /* Місце під уточнення стале, щоб вікно не стрибало під пальцем */
@@ -394,12 +398,13 @@ dialog svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
     <input id="name" placeholder="Що зробити?" aria-label="Назва задачі" maxlength="200" autocomplete="off" enterkeyhint="done">
     <p id="question">Коли це робити?</p>
     <div id="kinds" role="group" aria-labelledby="question">
-      <button type="button" data-repeat="daily"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg>Щодня</button>
+      <button type="button" data-repeat="once"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="m8.500 12 2.500 2.500 4.500-5"/></svg>Один раз</button>
       <button type="button" data-soon><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 18h17M7.500 14.500a4.500 4.500 0 0 1 9 0M12 4v3M5 8l1.500 1.500M19 8l-1.500 1.500"/></svg>Завтра</button>
       <button type="button" data-repeat="weekly"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7v10M9.300 7v10M14.700 7v10M20 7v10"/></svg>Дні тижня</button>
-      <button type="button" data-repeat="once"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="m8.500 12 2.500 2.500 4.500-5"/></svg>Один раз</button>
+      <button type="button" data-repeat="daily"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg>Щодня</button>
       <button type="button" data-repeat="monthly"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="4"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Щомісяця</button>
       <button type="button" data-repeat="yearly"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M3 20h18M5 15.500c2.300 1.500 4.700 1.500 7 0s4.700-1.500 7 0M12 11V7.500M12 4v.1"/></svg>Щороку</button>
+      <button type="button" data-repeat="other"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="15" r="2.500"/><circle cx="19" cy="15" r="2.500"/><path d="M5.500 8.500c3-4 10-4 13 0M18.700 4.500v4h-4M12 15v.1"/></svg>Через день</button>
     </div>
     <div id="detail">
       <div id="week7"><div class="wdays" id="wdays" role="group" aria-label="Дні тижня"></div><div class="quick" id="quickDays"><button type="button" data-days="0,1,2,3,4">Будні</button><button type="button" data-days="5,6">Вихідні</button></div></div>
@@ -676,15 +681,16 @@ const $ = id => document.getElementById(id);
 const rows = new Map();   // id задачі -> рядок на головному екрані
 let col = null;           // приватна колекція цієї людини
 let loaded = false;       // чи вже прийшов справжній список
-// Задача: { id, name, created, days: { '2026-12-14': true }, repeat: 'daily' | 'weekly' | 'monthly' | 'once' | 'yearly',
+// Задача: { id, name, created, days: { '2026-12-14': true }, repeat: 'daily' | 'weekly' | 'monthly' | 'once' | 'yearly' | 'other',
+//   other — через день, рахуючи від date;
 //   date: '2026-12-20', wdays: [0, 2, 4] (0 — понеділок), past, ended, moved }
 // moved — перенесені рази { '2026-12-17': { to: '2026-12-19', on: день, коли перенесли } }
 // past — попередні розклади [{ until, repeat, date, wdays }]: зміна розкладу не перефарбовує минулі дні
 // ended — день видалення: з нього задачі вже немає, але минулі дні в календарі її пам'ятають
 let tasks = [];
 const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
-const KINDS = { once: 'Один раз', monthly: 'Щомісяця', yearly: 'Щороку' };
-const regular = t => t.repeat === 'daily' || t.repeat === 'weekly';
+const KINDS = { once: 'Один раз', monthly: 'Щомісяця', yearly: 'Щороку', other: 'Через день' };
+const regular = t => t.repeat === 'daily' || t.repeat === 'weekly' || t.repeat === 'other';
 let skips = {};           // пропущені дні { '2026-12-18': true }, лежать окремим записом 'skips'
 let skipsSaved = false;
 let order = [];           // порядок задач, який людина задала перетягуванням; у тому ж записі 'skips'
@@ -731,8 +737,12 @@ function schedOn(t, day) {
 }
 
 const moves = t => Object.entries(t.moved || {}).filter(([, m]) => m);
-// Чи припадає щоденна або тижнева задача на день за самим розкладом
-const natural = (t, day) => t.repeat === 'daily' || t.repeat === 'weekly' && t.wdays.includes(weekday(day));
+const dayNo = key => { const [y, m, d] = key.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+// Чи припадає щоденна, тижнева або «через день» задача на день за самим розкладом
+const natural = (t, day) => t.repeat === 'daily' || t.repeat === 'weekly' && t.wdays.includes(weekday(day))
+  || t.repeat === 'other' && day >= t.date && (dayNo(day) - dayNo(t.date)) % 2 === 0;
+// Найближчий день задачі «через день», починаючи з from
+const nextOther = (t, from) => from <= t.date ? t.date : natural(t, from) ? from : shift(from, 1);
 // Рази щомісячної або щорічної задачі навколо дня day: nat — за розкладом, eff — з перенесенням
 function occs(t, day) {
   return [-2, -1, 0, 1, 2].map(by => {
@@ -750,7 +760,7 @@ function place(task, day = dayKey()) {
     const list = moves(t);
     if (natural(t, day) && !t.moved?.[day] || list.some(([, m]) => m.to === day)) return { due: day };
     const next = list.filter(([, m]) => m.on <= day && m.to > day).map(([, m]) => m.to).sort()[0];
-    return next && t.repeat === 'weekly' ? { next } : null;
+    return next && t.repeat !== 'daily' ? { next } : null;
   }
   const doneBefore = from => Object.keys(t.days).some(d => t.days[d] && d >= from && d < day);
   if (t.repeat === 'once') {
@@ -774,7 +784,7 @@ const plannedOn = day => tasks.filter(task => {
   return !regular(t) && occs(t, day).some(o => o.eff === day);
 
 });
-const weeklyOn = day => tasks.filter(t => !t.ended && t.repeat === 'weekly' && place(t, day)?.due);
+const weeklyOn = day => tasks.filter(t => !t.ended && regular(t) && t.repeat !== 'daily' && place(t, day)?.due);
 // Скільки разів поспіль виконано; дні поза розкладом і пропущені оминаємо, незакінчене сьогодні не рахуємо
 function streak(t) {
   const today = dayKey(), first = keyOf(new Date(t.created));
@@ -1046,6 +1056,7 @@ function note(t, p) {
   if (t.repeat === 'daily') { const n = streak(t); return n > 1 ? `${n} ${daysWord(n)} поспіль` : ''; }
   if (t.repeat === 'weekly') { const n = streak(t); return wdayNames(t) + (n > 1 ? ` · ${n} ${timesWord(n)} поспіль` : ''); }
   const kind = KINDS[t.repeat];
+  if (t.repeat === 'other') { const n = streak(t); return kind + (n > 1 ? ` · ${n} ${timesWord(n)} поспіль` : ''); }
   if (p.next) return kind;
   return p.due < dayKey() && !t.days[dayKey()] ? `${kind}, було на ${pretty(p.due)}` : kind;
 }
@@ -1242,12 +1253,15 @@ function toCalendar(t) {
 // Після збереження: куди поділася задача
 function tell(t) {
   const p = place(t), weekly = t.repeat === 'weekly';
-  const text = p?.due ? '' : weekly ? `Чекайте на неї: ${wdayNames(t)}.` : `Заплановано на ${pretty(p.next)}.`;
+  const text = p?.due ? '' : t.repeat === 'other' ? `Чекайте на неї ${dayWord(nextOther(t, dayKey()))}.` : weekly ? `Чекайте на неї: ${wdayNames(t)}.` : `Заплановано на ${pretty(p.next)}.`;
   if (text) toast(text);
 }
 
 // Аркуш: нова задача або зміна наявної
 // soon — натиснуто «Завтра»: це kind 'once' із завтрашньою датою
+// begin — з якого дня рахувати «через день»
+let begin = '';
+const dayWord = day => day === dayKey() ? 'сьогодні' : day === inDays(1) ? 'завтра' : pretty(day);
 let editing = null, kind = '', soon = false, draft = '', moveFrom = '';
 const kindBtns = [...$('kinds').children];
 const wdBtns = WD.map(d => {
@@ -1267,11 +1281,12 @@ for (let n = 1; n <= 31; n++) $('mday').append(new Option(`${n} числа`, n))
 // Підсвічує швидкі кнопки й пояснення за тим, що зараз вибрано
 function mark() {
   for (const b of quickDays) b.setAttribute('aria-pressed', b.dataset.days === chosen().join());
-  for (const b of quickDate) b.setAttribute('aria-pressed', inDays(+b.dataset.in) === $('day').value);
+  for (const b of quickDate) b.setAttribute('aria-pressed', inDays(+b.dataset.in) === (kind === 'other' ? begin : $('day').value));
   $('hint').textContent = {
     daily: 'Чекатиме на вас кожного дня.',
     monthly: $('mday').value > 28 ? 'У коротших місяцях — останнього дня.' : 'Побачите у списку за день до цього.',
     yearly: 'Рік не має значення.',
+    other: `Почнемо ${dayWord(begin)}, далі ${pretty(shift(begin, 2))}, ${pretty(shift(begin, 4))}…`,
     once: soon && `Один раз, ${pretty(inDays(1))}.`,
   }[kind] || '';
   $('hint').hidden = !$('hint').textContent;
@@ -1282,8 +1297,9 @@ function setKind(k, tomorrow = false) {
   soon = tomorrow;
   for (const b of kindBtns) b.setAttribute('aria-pressed', 'soon' in b.dataset ? soon : !soon && b.dataset.repeat === k);
   $('week7').hidden = k !== 'weekly';
-  $('dated').hidden = soon || k !== 'once' && k !== 'yearly';
-  $('quickDate').hidden = k !== 'once';
+  $('dated').hidden = soon || k !== 'once' && k !== 'yearly' && k !== 'other';
+  $('quickDate').hidden = k === 'yearly';
+  $('when').hidden = k === 'other';
   $('monthly').hidden = k !== 'monthly';
   mark();
 }
@@ -1292,7 +1308,7 @@ for (const b of quickDays) b.onclick = () => {
   wdBtns.forEach((w, i) => w.setAttribute('aria-pressed', on && days.includes(String(i))));
   mark();
 };
-for (const b of quickDate) b.onclick = () => { $('day').value = inDays(+b.dataset.in); mark(); };
+for (const b of quickDate) b.onclick = () => { const day = inDays(+b.dataset.in); if (kind === 'other') begin = day; else $('day').value = day; mark(); };
 $('day').oninput = $('mday').onchange = mark;
 
 // Найближча дата з таким числом
@@ -1314,6 +1330,9 @@ function readKind(old = {}) {
   } else if (kind === 'monthly') {
     const n = +$('mday').value;
     out.date = old.repeat === 'monthly' && +old.date.slice(8) === n ? old.date : monthDate(n);
+  } else if (kind === 'other') {
+    // Той самий ритм — лишаємо початок, щоб не губити історію
+    out.date = old.repeat === 'other' && nextOther(old, dayKey()) === begin ? old.date : begin;
   } else if (kind !== 'daily') {
     out.date = soon ? inDays(1) : $('day').value;
     if (!out.date) return { error: 'Виберіть дату.' };
@@ -1330,6 +1349,7 @@ function openSheet(t) {
   $('save').textContent = t ? 'Зберегти' : 'Додати задачу';
   $('name').value = t ? t.name : draft;
   $('day').value = t?.date || day || dayKey();
+  begin = t?.repeat === 'other' ? nextOther(t, dayKey()) : day || dayKey();
   wdBtns.forEach((b, i) => b.setAttribute('aria-pressed', !!t?.wdays?.includes(i)));
   $('mday').value = +$('day').value.slice(8);
   const first = t ? t.repeat : day ? 'once' : 'daily';
@@ -1441,7 +1461,7 @@ function move(to) {
     : occs(t, from < today ? today : from).filter(o => o.eff === from).map(o => o.nat);
   const set = make => Object.fromEntries(keys.map(k => [k, make(k)]));
   const before = set(k => t.moved?.[k] || null);
-  const there = t.repeat === 'daily' ? ' Того дня вона й так є у списку.' : '';
+  const there = t.repeat === 'daily' || t.repeat === 'other' && natural(t, to) ? ' Того дня вона й так є у списку.' : '';
   hideToast();
   write(() => col.doc(t.id).update({ name, moved: set(k => k === to ? null : { to, on: today }) }),
     () => toast(`Перенесено на ${pretty(to)}.${there}`, [['Повернути', () => write(() => col.doc(t.id).update({ moved: before }))]], 8000));
