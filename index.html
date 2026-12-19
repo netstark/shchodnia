@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-build="34199eabdb59" lang="uk" data-design="3" data-look="dark">
+<html data-build="dc27a6494eed" lang="uk" data-design="3" data-look="dark">
 <head>
 <meta charset="utf-8">
 <title>Щодня</title>
@@ -1065,7 +1065,7 @@ function note(t, p) {
 }
 
 // «Завтра»: видно перші LATER_MAX, решта — під стрілкою; рідкісніші повтори йдуть першими
-const LATER_MAX = 2, LATER_ORDER = ['yearly', 'monthly', 'weekly', 'other', 'once'];
+const LATER_MAX = 2, LATER_ORDER = ['yearly', 'monthly', 'weekly', 'once'];
 let laterOpen = false;
 $('planMore').onclick = () => { laterOpen = !laterOpen; render(); };
 
@@ -1082,10 +1082,10 @@ function render() {
 
   const all = tasks.map(t => ({ t, p: place(t) })).filter(x => x.p);
   const now = all.filter(x => x.p.due);
-  // Заплановане видно лише за день наперед, решта — у календарі; щоденних і тих, що вже є сьогодні, тут немає
+  // Заплановане видно лише за день наперед, решта — у календарі; щоденних, «через день» і тих, що вже є сьогодні, тут немає
   const soonDay = shift(today, 1), rank = x => LATER_ORDER.indexOf(x.t.repeat);
   const later = tasks.map(t => ({ t, p: place(t) || {} }))
-    .filter(({ t, p }) => !p.due && (p.next === soonDay || t.repeat !== 'daily' && regular(t) && place(t, soonDay)?.due))
+    .filter(x => rank(x) >= 0 && !x.p.due && (x.p.next === soonDay || x.t.repeat === 'weekly' && place(x.t, soonDay)?.due))
     .sort((a, b) => rank(a) - rank(b));
   const seen = laterOpen ? later : later.slice(0, LATER_MAX);
   const done = now.filter(x => x.t.days[today]).length, full = now.length > 0 && done === now.length;
