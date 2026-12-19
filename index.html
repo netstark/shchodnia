@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-build="948a55dd1740" lang="uk" data-design="3" data-look="dark">
+<html data-build="1a0923d0fb5e" lang="uk" data-design="3" data-look="dark">
 <head>
 <meta charset="utf-8">
 <title>Щодня</title>
@@ -1281,7 +1281,7 @@ for (let n = 1; n <= 31; n++) $('mday').append(new Option(`${n} числа`, n))
 // Підсвічує швидкі кнопки й пояснення за тим, що зараз вибрано
 function mark() {
   for (const b of quickDays) b.setAttribute('aria-pressed', b.dataset.days === chosen().join());
-  for (const b of quickDate) b.setAttribute('aria-pressed', inDays(+b.dataset.in) === (kind === 'other' ? begin : $('day').value));
+  for (const b of quickDate) b.setAttribute('aria-pressed', inDays(+b.dataset.in) === begin);
   $('hint').textContent = {
     daily: 'Чекатиме на вас кожного дня.',
     monthly: $('mday').value > 28 ? 'У коротших місяцях — останнього дня.' : 'Побачите у списку за день до цього.',
@@ -1298,7 +1298,7 @@ function setKind(k, tomorrow = false) {
   for (const b of kindBtns) b.setAttribute('aria-pressed', 'soon' in b.dataset ? soon : !soon && b.dataset.repeat === k);
   $('week7').hidden = k !== 'weekly';
   $('dated').hidden = soon || k !== 'once' && k !== 'yearly' && k !== 'other';
-  $('quickDate').hidden = k === 'yearly';
+  $('quickDate').hidden = k !== 'other';
   $('when').hidden = k === 'other';
   $('monthly').hidden = k !== 'monthly';
   mark();
@@ -1308,7 +1308,7 @@ for (const b of quickDays) b.onclick = () => {
   wdBtns.forEach((w, i) => w.setAttribute('aria-pressed', on && days.includes(String(i))));
   mark();
 };
-for (const b of quickDate) b.onclick = () => { const day = inDays(+b.dataset.in); if (kind === 'other') begin = day; else $('day').value = day; mark(); };
+for (const b of quickDate) b.onclick = () => { begin = inDays(+b.dataset.in); mark(); };
 $('day').oninput = $('mday').onchange = mark;
 
 // Найближча дата з таким числом
