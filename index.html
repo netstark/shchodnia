@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-build="b7971497af6d" lang="uk" data-design="3" data-look="dark">
+<html data-build="eeed77d99821" lang="uk" data-design="3" data-look="dark">
 <head>
 <meta charset="utf-8">
 <title>Щодня</title>
@@ -150,7 +150,7 @@ h2 { font-weight: 700; font-size: 20px; }
 #shopTools button { min-height: 46px; padding: 0 18px; border: 1px solid var(--ring); border-radius: 23px; color: var(--soft); font-weight: 500; font-size: 15px; }
 
 /* Перетягування: ручка з трьох рисок */
-.grip { flex: none; display: grid; place-items: center; width: 42px; height: 56px; color: light-dark(#75839c, #8593ad); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.grip { flex: none; display: grid; place-items: center; width: 42px; height: 56px; color: light-dark(#75839c, #8593ad); cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .grip svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
 /* Довге натискання відкриває зміну задачі; сама кнопка лишилася для VoiceOver і клавіатури */
 /* Текст виділяється лише в полях, інакше утримання на айфоні виділяє слова */
@@ -923,7 +923,10 @@ function makeRow(id, dayOf = dayKey) {
   edit.onclick = () => change(id);
   li.onpointerdown = e => { if (!edit.hidden && !e.target.closest('.grip')) press(e, li, id); };
   const grip = li.querySelector('.grip');
-  grip.onpointerdown = e => grab(e, li, grip);
+  grip.onpointerdown = e => holdGrip(e, li, grip);
+  grip.oncontextmenu = e => e.preventDefault();
+  // Слухач має стояти ще до дотику, інакше Safari його не враховує й гортає сторінку під час перетягування
+  grip.addEventListener('touchmove', e => { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
   // З клавіатури: стрілки вгору й вниз
   grip.onkeydown = e => {
     const by = { ArrowUp: -1, ArrowDown: 1 }[e.key], i = [...$('list').children].indexOf(li);
@@ -976,6 +979,16 @@ function reorder(from, to) {
 }
 
 let dragging = false;
+// Пальцем рисочки треба трохи притримати: швидкий рух по них гортає сторінку
+function holdGrip(e, li, grip) {
+  if (e.pointerType === 'mouse') return grab(e, li, grip);
+  if (e.button || !e.isPrimary || dragging) return;
+  const { clientX: x, clientY: y } = e, off = new AbortController(), on = { signal: off.signal };
+  const stop = () => { clearTimeout(timer); off.abort(); };
+  const timer = setTimeout(() => { stop(); buzz(); grab(e, li, grip); }, 300);
+  addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) stop(); }, on);
+  for (const type of ['pointerup', 'pointercancel', 'blur', 'scroll']) addEventListener(type, stop, on);
+}
 function grab(e, li, grip) {
   const ul = $('list'), items = [...ul.children], from = items.indexOf(li);
   if (dragging || e.button || items.length < 2) return;
